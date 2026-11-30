@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+# A user-level sshd on loopback that tailscale serve publishes to the tailnet, so a phone gets
+# a shell while Remote Login stays off, port 22 stays closed and the firewall needs no rule
+
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo "skip: tailnet-ssh setup is macOS only"
+  exit 0
+fi
+
+if ! command -v tailscale >/dev/null 2>&1; then
+  echo "error: tailscale CLI not found"
+  exit 1
+fi
+
+port="${TAILNET_SSH_PORT:-2222}"
+label="com.gb.tailnet-ssh"
+dir="$HOME/.config/tailnet-ssh"
+plist="$HOME/Library/LaunchAgents/$label.plist"
+log="$HOME/Library/Logs/tailnet-ssh.log"
+
+ip="$(tailscale ip -4 2>/dev/null | head -n 1)"
+
+if [[ -z "$ip" ]]; then
+  echo "error: no Tailscale IPv4 address, is Tailscale connected?"
+  exit 1
+fi
+
+mkdir -p "$dir" "$(dirname "$plist")" "$(dirname "$log")"
+chmod 700 "$dir"
+
+if [[ ! -f "$dir/host_ed25519_key" ]]; then
+  ssh-keygen -q -t ed25519 -N "" -C "tailnet-ssh host key" -f "$dir/host_ed25519_key"
+fi
+
+touch "$dir/authorized_keys"
+chmod 600 "$dir/authorized_keys"
+
+cat >"$dir/sshd_config" <<EOF
+# managed by dotfiles, see bin/install/tailnet-ssh
+Port $port
+ListenAddress 127.0.0.1
+HostKey $dir/host_ed25519_key
+PidFile none
+AuthorizedKeysFile $dir/authorized_keys
+AllowUsers $USER
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+PermitRootLogin no
+AllowAgentForwarding no
+AllowTcpForwarding no
+X11Forwarding no
+EOF
+
+cat >"$plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>$label</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/sbin/sshd</string>
+    <string>-D</string>
+    <string>-e</string>
+    <string>-f</string>
+    <string>$dir/sshd_config</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>15</integer>
+  <key>StandardErrorPath</key>
+  <string>$log</string>
+</dict>
+</plist>
+EOF
+
+/usr/sbin/sshd -t -f "$dir/sshd_config"
+
+launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$plist"
+
+tailscale serve --bg --tcp "$port" "tcp://127.0.0.1:$port" >/dev/null
+
+echo "ok: sshd listens on 127.0.0.1:$port, published to the tailnet at $ip:$port"
+echo "add the phone's public key to $dir/authorized_keys"
+echo "then connect to $ip port $port as $USER and run: tmux attach"

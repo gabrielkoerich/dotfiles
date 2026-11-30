@@ -36,7 +36,7 @@ sync:
     just _tmux || true
     exec $SHELL -l
 
-# Install <target>, options: [brew, tmux, fonts, cask, agents, security, cron, pre-commit, touchid]
+# Install <target>, options: [brew, tmux, fonts, cask, agents, security, cron, pre-commit, touchid, tailnet-ssh]
 [group('install')]
 install target:
     just _{{ target }} || echo "Invalid install"
@@ -90,6 +90,11 @@ _pre-commit:
 [confirm("Enable Touch ID for sudo? (y/n)")]
 _touchid:
     ./bin/install/touchid
+
+# Run a key-only sshd on loopback and publish it to the tailnet, for a shell from the phone with Remote Login off.
+[confirm("Start an sshd and publish it to the tailnet? (y/n)")]
+_tailnet-ssh:
+    ./bin/install/tailnet-ssh
 
 # Apply closest deterministic machine baseline
 [group('install')]

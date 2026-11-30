@@ -35,6 +35,8 @@ To sync the dotfiles, run step 9 again.
 
 Note: sync intentionally excludes `~/.ssh` so keys and SSH host/user config stay local.
 
+Optional: `just install tailnet-ssh` starts a key-only sshd on `127.0.0.1:2222` and publishes it to the tailnet with `tailscale serve`, so a phone on the tailnet can attach to tmux while Remote Login stays off. It runs as a launchd agent with its config, host key and `authorized_keys` in `~/.config/tailnet-ssh`. The Tailscale app accepts the connection, so the macOS firewall needs no rule for `sshd`.
+
 ### Linux boxes
 
 `just sync` also works on a Linux/bash machine, where only `just` and `rsync` are needed:
@@ -113,6 +115,8 @@ The prefix is `Ctrl+A`. `prefix + h` opens a cheat sheet of every key, read live
 | `prefix + C-s` | Show or hide the status bar |
 | `prefix + C-r` / `prefix + C-e` | Reload tmux.conf / edit it, then reload |
 | `Cmd+1` … `Cmd+9`, `prefix + 1` … `5` | The Nth tab |
+| `Cmd+V` | Paste text, or send `Ctrl+V` when the clipboard holds an image, the key Claude Code reads images on |
+| `Cmd+T` | A new tab in this folder: a session, or a window with `@agents-tabs windows` |
 | `Option+1` … `Option+9` | The Nth item in the sidebar |
 | `Shift+←` / `Shift+→` | Previous / next window |
 | `Option+arrows` | Move between panes |
