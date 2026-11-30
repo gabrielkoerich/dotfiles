@@ -69,6 +69,10 @@ keybind = cmd+digit_6=text:\x1b[9006~
 keybind = cmd+digit_7=text:\x1b[9007~
 keybind = cmd+digit_8=text:\x1b[9008~
 keybind = cmd+digit_9=text:\x1b[9009~
+# Cmd+T opens a tab in tmux, a session or a window, in place of a Ghostty tab
+keybind = cmd+t=text:\x1b[9010~
+# Cmd+V reaches tmux, which pastes text or sends Ctrl+V for an image, the key Claude Code reads images on
+keybind = cmd+v=text:\x1b[9011~
 
 # Colors
 palette =  0=#141414
