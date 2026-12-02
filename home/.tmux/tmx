@@ -36,6 +36,9 @@ case "$MODE" in
     ensure_sessions
     if [[ -n "${TMUX:-}" ]]; then
       exec tmux switch-client -t "$SESSION"
+    elif "$HOME/.tmux/phone.sh" sized; then
+      # A phone gets its own session, so it never resizes a window the Mac shows
+      exec "$HOME/.tmux/phone.sh" attach
     else
       exec tmux attach-session -t "$SESSION"
     fi

@@ -37,6 +37,8 @@ Note: sync intentionally excludes `~/.ssh` so keys and SSH host/user config stay
 
 Optional: `just install tailnet-ssh` starts a key-only sshd on `127.0.0.1:2222` and publishes it to the tailnet with `tailscale serve`, so a phone on the tailnet can attach to tmux while Remote Login stays off. It runs as a launchd agent with its config, host key and `authorized_keys` in `~/.config/tailnet-ssh`. The Tailscale app accepts the connection, so the macOS firewall needs no rule for `sshd`.
 
+On the phone, `tmx` attaches to a tmux session named `phone` when the terminal is under 80 columns or 25 rows. That session lists every pane. A tap on a row moves the pane to the phone with `swap-pane` and leaves a placeholder in its place, so no window on the Mac changes size, layout or zoom. A tap on the status line sends the pane back, and so does a detach. The pane is not visible on the Mac while the phone has it. The alternative, attaching the phone to a Mac session, changes the Mac's view, because a window has one size and one zoom state. The code is in `home/.tmux/phone.sh`.
+
 ### Linux boxes
 
 `just sync` also works on a Linux/bash machine, where only `just` and `rsync` are needed:
