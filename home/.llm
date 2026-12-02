@@ -55,3 +55,9 @@ function llama-start-meta-muse() {
         --n-gpu-layers all \
         --jinja
 }
+
+splash-serve() {
+  passbox exec --env SPLASH_API_KEY=homelab/splash-api-key --env SPLASH_HOSTS=homelab/splash-hosts -- \
+    sh -c 'set --; for h in $SPLASH_HOSTS; do set -- "$@" --allowed-host "$h"; done
+           exec splash serve --model unsloth/Inkling-2-Mini-GGUF:UD-Q4_K_M "$@"'
+}
