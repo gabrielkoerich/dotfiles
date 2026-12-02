@@ -49,14 +49,16 @@ rows() {
   tmux list-panes -a -F "#{?$skip,,#{pane_id}	$mark #{p22:#{=22:$label}} #{p12:#{=12:#{b:pane_current_path}}} #{session_name}:#{window_index}}" | awk 'NF'
 }
 
-# The home pane: the list while it is alone in its window, asleep while a pane is on the phone
+# The home pane: the list, asleep while a pane is on the phone
 home() {
   local row
 
   tmux set -p -t "$TMUX_PANE" @phone_home 1
   printf '\033]2;panes\033\\'
   while true; do
-    if [[ "$(tmux display -p -t "$TMUX_PANE" '#{window_panes}')" -gt 1 ]]; then
+    if [[ -n "$(tmux show -t "=$session:" -qv @phone-borrowed)" ]]; then
+      # Seen only when a sidebar opens in this window and unzooms it
+      printf '\033[2J\033[H\n  The pane list.\n  Tap the top bar\n  to go back.\n'
       tmux wait-for phone-home
       continue
     fi
@@ -108,6 +110,21 @@ placeholder() {
   done
 }
 
+# Run by a hook: a client too big to be a phone goes back to the session it came from, this one has no tabs
+guard() {
+  local w h name cw ch
+
+  w="$(tmux show -gqv @phone-width)"
+  h="$(tmux show -gqv @phone-height)"
+  tmux list-clients -t "=$session" -F '#{client_name} #{client_width} #{client_height}' 2>/dev/null |
+    while read -r name cw ch; do
+      if ((cw >= ${w:-80} && ch >= ${h:-25})); then
+        tmux switch-client -c "$name" -l 2>/dev/null || tmux switch-client -c "$name" -n
+        tmux display-message -c "$name" 'The phone session is for the phone, tmx opens it there'
+      fi
+    done
+}
+
 # Run by hooks: the pane goes back when the phone detaches or the pane's program ends
 tidy() {
   local pane
@@ -119,6 +136,9 @@ tidy() {
 
   if ! tmux has-session -t "$pane" 2>/dev/null || [[ "$(tmux display -p -t "=$session:" '#{session_attached}')" == 0 ]]; then
     back
+  else
+    # A sidebar opened in the phone's window unzooms it, the pane fills the screen again once it is closed
+    tmux if -F -t "$pane" '#{||:#{window_zoomed_flag},#{m:*1*,#{P:#{@agent_sidebar}}}}' '' "resize-pane -Z -t $pane"
   fi
 }
 
@@ -129,6 +149,7 @@ case "${1:-}" in
   placeholder) placeholder ;;
   back) back ;;
   tidy) tidy ;;
+  guard) guard ;;
   *)
     echo "usage: phone.sh sized|attach|back|tidy" >&2
     exit 2
