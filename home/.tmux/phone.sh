@@ -17,12 +17,25 @@ sized() {
   ((cols < ${w:-80} || rows < ${h:-25}))
 }
 
+home_pane() {
+  tmux list-panes -s -t "=$session" -F '#{pane_id} #{@phone_home}' 2>/dev/null | awk '$2 == 1 { print $1; exit }'
+}
+
+close_sidebars() {
+  local id
+
+  for id in $(tmux list-panes -s -t "=$session" -F '#{pane_id} #{@agent_sidebar}' 2>/dev/null | awk '$2 == 1 { print $1 }'); do
+    tmux kill-pane -t "$id"
+  done
+}
+
 attach() {
   local home
 
   if tmux has-session -t "=$session" 2>/dev/null; then
     back
-    home="$(tmux list-panes -s -t "=$session" -F '#{pane_id} #{@phone_home}' | awk '$2 == 1 { print $1; exit }')"
+    close_sidebars
+    home="$(home_pane)"
     # A fresh list each time, and a session tmux-resurrect restored has no home pane
     if [[ -n "$home" ]]; then
       tmux respawn-pane -k -t "$home" "'$0' home"
@@ -65,7 +78,8 @@ home() {
 
     row="$(rows | fzf --delimiter '\t' --with-nth 2 --reverse --no-sort --info hidden --prompt '  ' \
       --bind 'left-click:accept')" || continue
-    borrow "${row%%$'\t'*}"
+    # A failed borrow must not end this pane, the session would end with it
+    borrow "${row%%$'\t'*}" || true
   done
 }
 
@@ -73,10 +87,25 @@ borrow() {
   local pane=$1 holder
 
   back
-  holder="$(tmux split-window -d -t "$TMUX_PANE" -P -F '#{pane_id}' "'$0' placeholder")"
+  close_sidebars
+  holder="$(tmux split-window -d -t "$(home_pane)" -P -F '#{pane_id}' "'$0' placeholder")"
   tmux set -t "=$session:" @phone-borrowed "$pane $holder"
-  # One command, so the pane's program is told its new size once
-  tmux swap-pane -d -Z -s "$pane" -t "$holder" \; select-pane -t "$pane" \; resize-pane -Z -t "$pane"
+  # One command, so the pane's program is told its new size once, and if zooms only a window not yet zoomed
+  tmux swap-pane -d -Z -s "$pane" -t "$holder" \; select-pane -t "$pane" \; if -F -t "$pane" '#{window_zoomed_flag}' '' "resize-pane -Z -t $pane"
+}
+
+# Run by hooks: two panes never share the phone's screen, a new sidebar gets all of it, then the active pane does
+fit() {
+  local side
+
+  if [[ "${1:-}" == split ]]; then
+    side="$(tmux list-panes -t "=$session:" -F '#{pane_id} #{m:*scripts/sidebar*,#{pane_start_command}}' 2>/dev/null | awk '$2 == 1 { print $1; exit }')"
+    if [[ -n "$side" ]]; then
+      tmux select-pane -t "$side"
+    fi
+  fi
+
+  tmux if -F -t "=$session:" '#{||:#{window_zoomed_flag},#{==:#{window_panes},1}}' '' "resize-pane -Z -t =$session:" 2>/dev/null || true
 }
 
 back() {
@@ -110,12 +139,27 @@ placeholder() {
   done
 }
 
-# Run by a hook: a client too big to be a phone goes back to the session it came from, this one has no tabs
+# Run by a hook: a client too big to be a phone goes back to the session it came from, this one has no tabs.
+# A phone that a sidebar row took to another session comes back, and the pane it went to comes with it
 guard() {
-  local w h name cw ch
+  local w h name cw ch sess pane skip
+
+  if ! tmux has-session -t "=$session" 2>/dev/null; then
+    return 0
+  fi
 
   w="$(tmux show -gqv @phone-width)"
   h="$(tmux show -gqv @phone-height)"
+  tmux list-clients -F '#{client_name} #{client_session} #{client_width} #{client_height} #{pane_id} #{||:#{@agent_sidebar},#{@phone_placeholder}}' |
+    while read -r name sess cw ch pane skip; do
+      if [[ "$sess" != "$session" ]] && ((cw < ${w:-80} || ch < ${h:-25})); then
+        tmux switch-client -c "$name" -t "=$session:"
+        if [[ "$skip" != 1 ]]; then
+          borrow "$pane" || true
+        fi
+      fi
+    done
+
   tmux list-clients -t "=$session" -F '#{client_name} #{client_width} #{client_height}' 2>/dev/null |
     while read -r name cw ch; do
       if ((cw >= ${w:-80} && ch >= ${h:-25})); then
@@ -137,8 +181,8 @@ tidy() {
   if ! tmux has-session -t "$pane" 2>/dev/null || [[ "$(tmux display -p -t "=$session:" '#{session_attached}')" == 0 ]]; then
     back
   else
-    # A sidebar opened in the phone's window unzooms it, the pane fills the screen again once it is closed
-    tmux if -F -t "$pane" '#{||:#{window_zoomed_flag},#{m:*1*,#{P:#{@agent_sidebar}}}}' '' "resize-pane -Z -t $pane"
+    # A sidebar closed in the phone's window leaves it unzoomed, the pane fills the screen again
+    tmux if -F -t "$pane" '#{||:#{window_zoomed_flag},#{m:*1*,#{P:#{@agent_sidebar}}}}' '' "select-pane -t $pane ; resize-pane -Z -t $pane"
   fi
 }
 
@@ -150,6 +194,11 @@ case "${1:-}" in
   back) back ;;
   tidy) tidy ;;
   guard) guard ;;
+  fit) fit "${2:-}" ;;
+  sync)
+    guard
+    fit
+    ;;
   *)
     echo "usage: phone.sh sized|attach|back|tidy" >&2
     exit 2
