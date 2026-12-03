@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 
+# Docker Desktop, Tailscale and other installers link their commands here. It is first, so every
+# line below goes in front of it. orch reads this file and takes only the "dir:$PATH" form
+export PATH="/usr/local/bin:$PATH"
+
 # macOS-only: Homebrew prefix, the SDK headers and brew-managed toolchains
 if [ "$(uname -s)" = "Darwin" ]; then
     export CPATH="/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include"
@@ -26,6 +30,3 @@ export PATH="$HOME/.tmux:$PATH"
 # Docker Desktop and OrbStack tools, after Homebrew so they never shadow it
 export PATH="$PATH:$HOME/.docker/bin"
 export PATH="$PATH:$HOME/.orbstack/bin"
-
-# Docker Desktop and other installers link their commands here
-export PATH="$PATH:/usr/local/bin"
