@@ -11,6 +11,9 @@ ensure_session() {
   if ! tmux has-session -t "$s" 2>/dev/null; then
     tmux new-session -d -s "$s" -c "$ROOT_DIR"
   fi
+
+  # A tab from the start, the status line shows other sessions only once someone has attached to them
+  tmux set -t "=$s:" @tab 1
 }
 
 ensure_sessions() {

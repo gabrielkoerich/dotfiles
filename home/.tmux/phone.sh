@@ -49,6 +49,8 @@ attach() {
   # The status line is the way back, a tap on it runs back, see MouseDown1Status in tmux.conf
   tmux set -t "=$session:" 'status-format[0]' ' #{?#{e|>|:#{window_panes},1},‹ panes   #[bold]#{=36:pane_title},panes · tap one to open it}'
   tmux set -w -t "=$session:" pane-border-status off
+  # No tab on the Mac, a wide client that goes there is sent back
+  tmux set -t "=$session:" @tab 0
   exec tmux attach-session -t "=$session"
 }
 
