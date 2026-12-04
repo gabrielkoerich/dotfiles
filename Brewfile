@@ -2,6 +2,7 @@
 tap "cameroncooke/axe" # tap for axe
 tap "gabrielkoerich/tap" # tap for orch + other apps
 tap "henrygd/beszel" # tap for beszel-agent
+tap "incoai/tap" # tap for splash
 tap "jorgelbg/tap" # tap for pinentry-touchid
 tap "ossianhempel/tap" # tap for Things 3 CLI
 tap "steipete/tap" # bird/camsnap/peekaboo/summarize/tmuxwatch
@@ -10,14 +11,14 @@ tap "txtx/taps" # surfpool blockchain deployment tool
 # Shell and core utilities
 brew "bash" # current Bash, newer than the one macOS ships
 brew "coreutils" # GNU core utilities
-brew "findutils" # GNU find/xargs/locate utilities
+# brew "findutils" # GNU find/xargs/locate utilities
 brew "fzf" # fuzzy finder, used by the tmux-agents picker
 brew "terminal-notifier" # clickable notifications, tmux-agents opens the pane
 brew "gnu-sed" # GNU sed
 brew "gnu-tar" # GNU tar
 brew "grep" # GNU grep/egrep/fgrep
 brew "gzip" # GNU gzip compression
-brew "moreutils" # misc unix tools like sponge
+# brew "moreutils" # misc unix tools like sponge
 brew "p7zip" # 7z archiver implementation
 brew "parallel" # run shell commands in parallel
 brew "screen" # terminal multiplexer
@@ -35,7 +36,7 @@ brew "htop" # interactive process viewer
 brew "jq" # JSON processor
 brew "just" # command runner
 brew "mactop" # Apple Silicon resource monitor
-brew "pv" # pipe viewer
+# brew "pv" # pipe viewer
 brew "ripgrep" # fast recursive search
 brew "sd" # find and replace CLI
 brew "smartmontools" # SMART disk monitoring
@@ -46,19 +47,21 @@ brew "yq" # YAML/JSON/XML/CSV processor
 
 # Git and GitHub
 brew "act" # run GitHub Actions locally
-brew "bfg" # git history cleaner for large/binary files
+# brew "bfg" # git history cleaner for large/binary files
 brew "gh" # GitHub CLI
 brew "git" # distributed version control
 brew "git-delta" # syntax-highlighting pager for git diff
 brew "git-extras" # extra Git commands
 brew "git-lfs" # Git Large File Storage
 brew "git-town" # high-level Git workflow CLI
+brew "hunk" # terminal diff viewer for reviewing agent changes
 
 # Editors and language servers
-brew "beancount-language-server" # language server for Beancount files
+# brew "beancount-language-server" # language server for Beancount files
 brew "helix" # modal text editor
 brew "markdown-oxide" # markdown knowledge-base LSP
 brew "neovim" # extensible Vim fork
+brew "rust-analyzer" # Rust language server
 brew "vim" # vi-compatible editor
 
 # Languages and runtimes
@@ -66,10 +69,8 @@ brew "deno" # secure JS/TS runtime
 brew "gcc" # GNU compiler collection
 brew "go" # Go toolchain
 brew "llvm" # compiler toolchain infrastructure
-brew "node" # JavaScript runtime
 brew "nvm" # Node.js version manager
 brew "pipx" # isolated Python app installer
-brew "poetry" # Python package manager
 brew "python@3.13" # Python runtime
 brew "ruby" # keg-only Ruby for the kamal gem (gem install kamal)
 brew "solidity" # Solidity compiler
@@ -93,6 +94,7 @@ brew "xcodegen" # generate Xcode projects from a spec file
 
 # Testing and linting
 brew "bats-core" # Bash Automated Testing System
+brew "cargo-deny" # lint the dependencies of a Cargo project
 brew "gitleaks" # secret scanning tool
 brew "pre-commit" # Git pre-commit hook manager
 brew "semgrep" # static code analysis tool
@@ -101,7 +103,7 @@ brew "gabrielkoerich/tap/shipcheck" # run CI checks locally and post them as PR 
 
 # Deploy, cloud and VMs
 brew "henrygd/beszel/beszel-agent" # Beszel server monitoring agent
-brew "cloudflared" # Cloudflare Tunnel client
+# brew "cloudflared" # Cloudflare Tunnel client
 brew "colima" # container runtimes with minimal setup
 brew "container" # Linux containers in lightweight VMs
 brew "e2fsprogs" # ext2/ext3/ext4 filesystem utilities
@@ -114,23 +116,24 @@ brew "vfkit" # hypervisor CLI on Apple's Virtualization Framework
 brew "xorriso" # ISO 9660 image tool
 
 # Documents and images
-brew "ghostscript" # PostScript/PDF processor
-brew "imagemagick" # image conversion/manipulation suite
-brew "netpbm" # image format conversion tools
+# brew "ghostscript" # PostScript/PDF processor
+# brew "imagemagick" # image conversion/manipulation suite
+# brew "netpbm" # image format conversion tools
 brew "pandoc" # document conversion tool
-brew "pngcheck" # PNG integrity checker
+# brew "pngcheck" # PNG integrity checker
 brew "poppler" # PDF rendering library and tools
-brew "xpdf" # PDF text/tools suite
+# brew "xpdf" # PDF text/tools suite
 brew "zola" # static site generator
 
 # AI and agents
 brew "gabrielkoerich/tap/orch" # multi-agent orchestrator & delegator
-brew "gemini-cli" # Google Gemini CLI
+# brew "gemini-cli" # Google Gemini CLI
 brew "llama.cpp" # LLM inference engine in C/C++ using GGUF models; supports Metal GPU acceleration
 # brew "ollama" # run LLMs locally; uses Apple MLX for GPU acceleration on Apple Silicon
 brew "opencode" # terminal AI coding agent
 brew "gabrielkoerich/tap/orchestrator" # multi-agent task orchestrator
 brew "rtk" # CLI proxy that cuts LLM token use
+brew "incoai/tap/splash" # local inference engine for Apple silicon
 
 # Encryption, passwords and auth
 brew "age" # modern file encryption tool
@@ -149,38 +152,38 @@ brew "sshpass" # non-interactive SSH password auth
 brew "ykman" # YubiKey configuration tool
 
 # Networking and privacy
-brew "dns2tcp" # tunnel TCP over DNS
-brew "knock" # port-knocking client/server
+# brew "dns2tcp" # tunnel TCP over DNS
+# brew "knock" # port-knocking client/server
 brew "nextdns" # NextDNS CLI client
 brew "nmap" # network scanner
 brew "shadowsocks-rust" # Shadowsocks proxy
 brew "socat" # socket relay utility
 brew "speedtest-go" # internet bandwidth tester
-brew "tcpflow" # capture TCP flows
-brew "tcpreplay" # replay captured packets
-brew "tcptrace" # TCP packet analysis
+# brew "tcpflow" # capture TCP flows
+# brew "tcpreplay" # replay captured packets
+# brew "tcptrace" # TCP packet analysis
 brew "tor" # anonymizing network client
-brew "ucspi-tcp" # tcpserver and related tools
+# brew "ucspi-tcp" # tcpserver and related tools
 
 # Security research and forensics
-brew "aircrack-ng" # Wi-Fi security auditing suite
-brew "binutils" # GNU binary utilities
-brew "binwalk" # firmware analysis tool
-brew "cifer" # Caesar/Vigenere-like cipher utility
-brew "dex2jar" # Android dex to Java jar converter
-brew "fcrackzip" # ZIP password cracker
-brew "foremost" # file carving forensic tool
-brew "hashpump" # hash length-extension utility
-brew "hydra" # network login cracker
-brew "john" # John the Ripper password cracker
-brew "sqlmap" # SQL injection testing tool
+# brew "aircrack-ng" # Wi-Fi security auditing suite
+# brew "binutils" # GNU binary utilities
+# brew "binwalk" # firmware analysis tool
+# brew "cifer" # Caesar/Vigenere-like cipher utility
+# brew "dex2jar" # Android dex to Java jar converter
+# brew "fcrackzip" # ZIP password cracker
+# brew "foremost" # file carving forensic tool
+# brew "hashpump" # hash length-extension utility
+# brew "hydra" # network login cracker
+# brew "john" # John the Ripper password cracker
+# brew "sqlmap" # SQL injection testing tool
 
 # Personal productivity and macOS
 brew "ical-buddy" # read events and tasks from the macOS calendar
 brew "mackup" # backup/restore app settings
 brew "maclaunch" # inspect startup items
 brew "mas" # Mac App Store CLI
-brew "steipete/tap/bird" # X/Twitter CLI
+# brew "steipete/tap/bird" # X/Twitter CLI
 brew "steipete/tap/camsnap" # RTSP/ONVIF camera capture CLI
 brew "steipete/tap/peekaboo" # screenshot and vision analysis CLI
 # brew "steipete/tap/summarize" # URL/text summarizer CLI
@@ -189,7 +192,7 @@ brew "things3-cli" # Things 3 CLI
 
 # Terminals and editors
 cask "ghostty" # terminal emulator
-cask "iterm2" # terminal emulator
+# cask "iterm2" # terminal emulator
 cask "zed" # code editor
 
 # AI apps
@@ -198,7 +201,8 @@ cask "claude-code" # Claude Code app bundle
 cask "grok-build" # Grok cli
 cask "codex" # Codex cli
 cask "handy" # speech-to-text app
-cask "t3-code" # GUI for AI code agents
+cask "openwhispr" # voice-to-text dictation
+# cask "t3-code" # GUI for AI code agents
 
 # Development apps
 cask "github" # GitHub Desktop
@@ -234,10 +238,10 @@ cask "numi" # calculator app
 cask "obsidian" # markdown knowledge base app
 cask "omniwm" # tiling window manager
 cask "qlmarkdown" # Quick Look for markdown
-cask "rectangle" # window manager shortcuts
+# cask "rectangle" # window manager shortcuts
 
 # Communication apps
-cask "discord" # team chat app
+# cask "discord" # team chat app
 cask "telegram" # messaging app
 
 # System utilities

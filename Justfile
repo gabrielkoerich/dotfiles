@@ -106,6 +106,11 @@ exact-apply:
 exact-check:
     ./bin/exact-check
 
+# Compare the Brewfile with what is installed: missing, extra and outdated
+[group('check')]
+brew-diff:
+    ./bin/brew-diff
+
 # Run system/tooling checks
 [group('check')]
 doctor:

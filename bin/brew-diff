@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  cat <<'EOF'
+usage: brew-diff [Brewfile]
+
+Compares the Brewfile with this machine, by name:
+  missing   in the Brewfile, not installed
+  extra     installed on request, not in the Brewfile
+  outdated  in both, with a newer version available
+
+Exits with 1 when something is missing or extra. An outdated package is not drift.
+EOF
+  exit 0
+fi
+
+file="${1:-Brewfile}"
+[[ -f "$file" ]] || { echo "error: no Brewfile at $file" >&2; exit 2; }
+
+# brew bundle check calls an outdated package "needs to be installed", this must not change what is installed
+export HOMEBREW_NO_AUTO_UPDATE=1
+
+# A tap formula is listed with its tap in one place and without it in another
+short() { sed 's|.*/||' | sort -u; }
+wanted() { sed -nE "s/^$1 \"([^\"]+)\".*/\1/p" "$file"; }
+# Lines only in the first list, both sorted
+only_in() { comm -23 <(printf '%s\n' "$1" | sed '/^$/d') <(printf '%s\n' "$2" | sed '/^$/d'); }
+in_both() { comm -12 <(printf '%s\n' "$1" | sed '/^$/d') <(printf '%s\n' "$2" | sed '/^$/d'); }
+
+drift=0
+
+show() {
+  local kind="$1" title="$2" items="$3" count
+  count=$(printf '%s\n' "$items" | sed '/^$/d' | wc -l | tr -d ' ')
+  printf '\n%s %s (%s)\n' "$title" "$kind" "$count"
+  if [[ "$count" -eq 0 ]]; then
+    echo "  none"
+  else
+    printf '%s\n' "$items" | sed '/^$/d' | paste -sd, - | sed 's/,/, /g' | fold -s -w 96 | sed 's/^/  /'
+  fi
+  if [[ "$count" -gt 0 && "$title" != outdated ]]; then
+    drift=1
+  fi
+}
+
+want=$(wanted brew | short)
+installed=$(brew list --formula | sort -u)
+requested=$(brew leaves --installed-on-request | short)
+outdated=$(brew outdated --formula --quiet | short)
+
+# The Brewfile may name an alias, such as openssl for openssl@3, which the installed list does not show.
+# brew answers with the real name, which then counts as wanted too
+missing=""
+resolved=""
+while IFS= read -r name; do
+  [[ -n "$name" ]] || continue
+  if real=$(brew list --versions "$name" 2>/dev/null); then
+    resolved+="${real%% *}"$'\n'
+  else
+    missing+="$name"$'\n'
+  fi
+done < <(only_in "$want" "$installed")
+want_real=$(printf '%s\n%s' "$want" "$resolved" | sed '/^$/d' | sort -u)
+
+show formulae missing "$missing"
+show formulae extra "$(only_in "$requested" "$want_real")"
+show formulae outdated "$(in_both "$want_real" "$outdated")"
+
+want_casks=$(wanted cask | short)
+casks=$(brew list --cask | sort -u)
+show casks missing "$(only_in "$want_casks" "$casks")"
+show casks extra "$(only_in "$casks" "$want_casks")"
+show casks outdated "$(in_both "$want_casks" "$(brew outdated --cask --quiet | short)")"
+
+# Homebrew's own taps need no line in a Brewfile
+taps=$(brew tap | grep -vE '^homebrew/(core|cask)$' | sort -u || true)
+want_taps=$(wanted tap | sort -u)
+show taps missing "$(only_in "$want_taps" "$taps")"
+show taps extra "$(only_in "$taps" "$want_taps")"
+
+if command -v mas >/dev/null 2>&1; then
+  # "Name (id)", so a missing app is shown by its name and matched by its id
+  want_apps=$(sed -nE 's/^mas "([^"]+)", id: ([0-9]+).*/\2 \1/p' "$file" | sort -u)
+  apps=$(mas list | sed -E 's/^[[:space:]]*([0-9]+)[[:space:]]+(.*[^[:space:]])[[:space:]]+\([^()]*\)[[:space:]]*$/\1 \2/' | sort -u)
+  want_ids=$(printf '%s\n' "$want_apps" | cut -d' ' -f1 | sort -u)
+  ids=$(printf '%s\n' "$apps" | cut -d' ' -f1 | sort -u)
+  names() { printf '%s\n' "$2" | grep -wFf <(printf '%s\n' "$1" | sed '/^$/d') | cut -d' ' -f2- || true; }
+  missing_ids=$(only_in "$want_ids" "$ids")
+  extra_ids=$(only_in "$ids" "$want_ids")
+  show "App Store apps" missing "$([[ -n "$missing_ids" ]] && names "$missing_ids" "$want_apps")"
+  show "App Store apps" extra "$([[ -n "$extra_ids" ]] && names "$extra_ids" "$apps")"
+else
+  printf '\nApp Store apps: mas is not installed, so they were not compared\n'
+fi
+
+echo
+if [[ "$drift" -eq 0 ]]; then
+  echo "ok: the Brewfile and this machine list the same packages"
+else
+  echo "drift: something is missing or extra, see above"
+fi
+exit "$drift"

@@ -87,6 +87,7 @@ Goal: reproduce the closest deterministic match from this repository.
 
 - `just exact-apply`: applies Brewfile (with cleanup), fonts, agents, dotfiles sync, and final checks.
 - `just exact-check`: verifies drift against Brewfile + doctor + strict security audit.
+- `just brew-diff`: lists what the Brewfile has and the machine lacks, what is installed on request and not in the Brewfile, and what is outdated. It exits with 1 on missing or extra packages. `brew bundle check` reports an outdated package as "needs to be installed", so it cannot tell these apart.
 
 Important limits:
 

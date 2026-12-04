@@ -20,6 +20,12 @@ if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
     export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
 fi
 
+# nvm's node ahead of Homebrew's, which the lines above just moved back to the front.
+# NVM_BIN is set when .zshrc loaded nvm before this file, and ~/.bin below still wins over it
+if [ -n "$NVM_BIN" ]; then
+    export PATH="$NVM_BIN:$PATH"
+fi
+
 export PATH="$HOME/.bin:$PATH"
 export PATH="$HOME/.bun/bin:$PATH"
 export PATH="$HOME/.cargo/bin:$PATH"
