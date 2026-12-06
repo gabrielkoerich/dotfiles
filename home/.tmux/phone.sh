@@ -21,20 +21,106 @@ home_pane() {
   tmux list-panes -s -t "=$session" -F '#{pane_id} #{@phone_home}' 2>/dev/null | awk '$2 == 1 { print $1; exit }'
 }
 
-close_sidebars() {
-  local id
+borrowed() {
+  tmux show -t "=$session:" -qv @phone-borrowed 2>/dev/null || true
+}
 
-  for id in $(tmux list-panes -s -t "=$session" -F '#{pane_id} #{@agent_sidebar}' 2>/dev/null | awk '$2 == 1 { print $1 }'); do
-    tmux kill-pane -t "$id"
+# The pane the phone works in: the borrowed one, or the list while there is none
+content_pane() {
+  local pane
+
+  read -r pane _ <<<"$(borrowed)"
+  if [[ -n "${pane:-}" ]] && tmux has-session -t "$pane" 2>/dev/null; then
+    echo "$pane"
+  else
+    home_pane
+  fi
+}
+
+# The agents sidebar next to the content pane, if one is open there
+sidebar_pane() {
+  local content
+
+  content="$(content_pane)"
+  if [[ -n "$content" ]]; then
+    tmux list-panes -t "$content" -F '#{pane_id} #{m:*scripts/sidebar*,#{pane_start_command}}' | awk '$2 == 1 { print $1; exit }'
+  fi
+}
+
+phone_client() {
+  tmux list-clients -t "=$session" -F '#{client_name}' 2>/dev/null | head -1
+}
+
+# Columns the sidebar takes with its border, the window is that much wider than the phone when it is open
+side_width() {
+  local w
+
+  w="$(tmux show -gqv @agents-sidebar-width)"
+  echo $((${w:-32} + 1))
+}
+
+# The window is wider than the phone while the sidebar is open, and the client shows the side that has
+# the focus. The pan is set by hand from the left edge, tmux would follow the cursor and stop halfway
+pan() {
+  local client side
+
+  client="$(phone_client)"
+  if [[ -z "$client" ]]; then
+    return 0
+  fi
+
+  side="$(sidebar_pane)"
+  tmux refresh-client -t "$client" -L 500
+  # Nothing to pan when both sides fit the screen, as on a phone held sideways
+  if [[ -n "$side" && "$(tmux display -p -c "$client" -t "$side" '#{pane_active} #{?#{e|>|:#{window_width},#{client_width}},wide,fits}')" == "0 wide" ]]; then
+    tmux refresh-client -t "$client" -R "$(side_width)"
+  fi
+}
+
+# Run on attach, on rotation and when the sidebar opens or closes. ignore-size stops tmux sizing these windows
+size() {
+  local cw ch content view side id min
+
+  read -r cw ch < <(tmux list-clients -t "=$session" -F '#{client_width} #{client_height}' 2>/dev/null) || return 0
+  content="$(content_pane)"
+  if [[ -z "$content" ]]; then
+    return 0
+  fi
+
+  view="$(tmux display -p -t "$content" '#{window_id}')"
+  side="$(sidebar_pane)"
+  min="$(tmux show -gqv @phone-pane-min)"
+  for id in $(tmux list-windows -t "=$session" -F '#{window_id}'); do
+    tmux set -w -t "$id" pane-border-status off
+    # The content pane keeps the phone's whole width, so the sidebar's columns are added to the window,
+    # unless the screen has room for the sidebar and a pane of @phone-pane-min columns side by side
+    if [[ "$id" == "$view" && -n "$side" ]] && ((cw - $(side_width) < ${min:-60})); then
+      tmux resize-window -t "$id" -x "$((cw + $(side_width)))" -y "$((ch - 1))"
+      tmux resize-pane -t "$side" -x "$(($(side_width) - 1))"
+    else
+      tmux resize-window -t "$id" -x "$cw" -y "$((ch - 1))"
+      if [[ "$id" == "$view" && -n "$side" ]]; then
+        tmux resize-pane -t "$side" -x "$(($(side_width) - 1))"
+      fi
+    fi
   done
+
+  pan
+}
+
+open_sidebar() {
+  local sidebar="$HOME/.tmux/plugins/tmux-agents/scripts/sidebar"
+
+  if [[ -x "$sidebar" && -z "$(sidebar_pane)" ]]; then
+    "$sidebar" toggle "$(tmux display -p -t "$(content_pane)" '#{window_id}')"
+  fi
 }
 
 attach() {
-  local home
+  local home side
 
   if tmux has-session -t "=$session" 2>/dev/null; then
     back
-    close_sidebars
     home="$(home_pane)"
     # A fresh list each time, and a session tmux-resurrect restored has no home pane
     if [[ -n "$home" ]]; then
@@ -46,12 +132,24 @@ attach() {
     tmux new-session -d -s "$session" -n panes "'$0' home"
   fi
 
-  # The status line is the way back, a tap on it runs back, see MouseDown1Status in tmux.conf
-  tmux set -t "=$session:" 'status-format[0]' ' #{?#{e|>|:#{window_panes},1},‹ panes   #[bold]#{=36:pane_title},panes · tap one to open it}'
-  tmux set -w -t "=$session:" pane-border-status off
+  # The sidebar is the phone's way around, so it is open from the start with the focus. One left from an
+  # earlier attach still runs the plugin's code of that day, so it is closed and opened again
+  for side in $(tmux list-panes -s -t "=$session" -F '#{pane_id} #{m:*scripts/sidebar*,#{pane_start_command}}' | awk '$2 == 1 { print $1 }'); do
+    tmux kill-pane -t "$side"
+  done
+
+  open_sidebar
+  side="$(sidebar_pane)"
+  if [[ -n "$side" ]]; then
+    tmux select-pane -t "$side"
+  fi
+
+  # A tap on a zone of the status line runs tap, see MouseDown1Status in tmux.conf
+  tmux set -t "=$session:" 'status-format[0]' ' #{?@phone-borrowed,#[range=user|back]‹ list#[norange]  ,}#[bold]#{=26:pane_title}#[nobold]#[align=right]#[range=user|side] ⇄ #{?@agent_sidebar,pane,sidebar} #[norange]'
   # No tab on the Mac, a wide client that goes there is sent back
   tmux set -t "=$session:" @tab 0
-  exec tmux attach-session -t "=$session"
+  # ignore-size keeps a Mac window at its size for the moment a sidebar row takes the phone to its session
+  exec tmux attach-session -f ignore-size -t "=$session" \; run-shell -b "'$0' size"
 }
 
 # Every pane but the sidebar and the ones of this script: agent state, task or command, folder, session:window
@@ -64,16 +162,14 @@ rows() {
   tmux list-panes -a -F "#{?$skip,,#{pane_id}	$mark #{p22:#{=22:$label}} #{p12:#{=12:#{b:pane_current_path}}} #{session_name}:#{window_index}}" | awk 'NF'
 }
 
-# The home pane: the list, asleep while a pane is on the phone
+# The home pane: the list, asleep in a window of its own while a pane is on the phone
 home() {
   local row
 
   tmux set -p -t "$TMUX_PANE" @phone_home 1
   printf '\033]2;panes\033\\'
   while true; do
-    if [[ -n "$(tmux show -t "=$session:" -qv @phone-borrowed)" ]]; then
-      # Seen only when a sidebar opens in this window and unzooms it
-      printf '\033[2J\033[H\n  The pane list.\n  Tap the top bar\n  to go back.\n'
+    if [[ -n "$(borrowed)" ]]; then
       tmux wait-for phone-home
       continue
     fi
@@ -85,49 +181,62 @@ home() {
   done
 }
 
+# swap-pane trades two panes, so it runs twice: the pane trades with a placeholder in a new window,
+# which puts the placeholder on the Mac, then with the list, which parks the list in that window
 borrow() {
-  local pane=$1 holder
+  local pane=$1 holder home
 
   back
-  close_sidebars
-  holder="$(tmux split-window -d -t "$(home_pane)" -P -F '#{pane_id}' "'$0' placeholder")"
-  tmux set -t "=$session:" @phone-borrowed "$pane $holder"
-  # One command, so the pane's program is told its new size once, and if zooms only a window not yet zoomed
-  tmux swap-pane -d -Z -s "$pane" -t "$holder" \; select-pane -t "$pane" \; if -F -t "$pane" '#{window_zoomed_flag}' '' "resize-pane -Z -t $pane"
-}
-
-# Run by hooks: two panes never share the phone's screen, a new sidebar gets all of it, then the active pane does
-fit() {
-  local side
-
-  if [[ "${1:-}" == split ]]; then
-    side="$(tmux list-panes -t "=$session:" -F '#{pane_id} #{m:*scripts/sidebar*,#{pane_start_command}}' 2>/dev/null | awk '$2 == 1 { print $1; exit }')"
-    if [[ -n "$side" ]]; then
-      tmux select-pane -t "$side"
-    fi
+  home="$(home_pane)"
+  if [[ -z "$home" || "$pane" == "$home" ]] || ! tmux has-session -t "$pane" 2>/dev/null; then
+    return 1
   fi
 
-  tmux if -F -t "=$session:" '#{||:#{window_zoomed_flag},#{==:#{window_panes},1}}' '' "resize-pane -Z -t =$session:" 2>/dev/null || true
+  holder="$(tmux new-window -d -t "=$session:" -n parked -P -F '#{pane_id}' "'$0' placeholder")"
+  # The parked window gets the phone's size before the pane arrives, so its program is resized once
+  size
+  tmux set -t "=$session:" @phone-borrowed "$pane $holder"
+  tmux swap-pane -d -Z -s "$pane" -t "$holder" \; swap-pane -d -s "$pane" -t "$home" \; select-pane -t "$pane"
+  pan
 }
 
 back() {
-  local pane holder active
+  local pane holder home active side
 
-  read -r pane holder <<<"$(tmux show -t "=$session:" -qv @phone-borrowed 2>/dev/null)"
+  read -r pane holder <<<"$(borrowed)"
   if [[ -z "${pane:-}" ]]; then
     return 0
   fi
 
   tmux set -t "=$session:" -u @phone-borrowed
+  home="$(home_pane)"
   if tmux has-session -t "$pane" 2>/dev/null && tmux has-session -t "$holder" 2>/dev/null; then
     active="$(tmux display -p -t "$holder" '#{pane_active}')"
-    tmux swap-pane -d -Z -s "$holder" -t "$pane"
+    if [[ -n "$home" ]]; then
+      tmux swap-pane -d -s "$home" -t "$pane"
+    fi
+
+    tmux swap-pane -d -Z -s "$pane" -t "$holder"
     if [[ "$active" == 1 ]]; then
       tmux select-pane -t "$pane"
     fi
+  elif [[ -n "$home" ]]; then
+    # The pane's program ended on the phone, so the list is still parked. It goes back beside the sidebar
+    side="$(tmux list-panes -s -t "=$session" -F '#{pane_id} #{m:*scripts/sidebar*,#{pane_start_command}}' | awk '$2 == 1 { print $1; exit }')"
+    if [[ -n "$side" ]]; then
+      tmux join-pane -h -s "$home" -t "$side"
+    else
+      tmux select-window -t "$home"
+      open_sidebar
+    fi
   fi
 
-  # The home pane wakes to a window it has alone, and one command still signals when the holder runs this
+  if [[ -n "$home" ]]; then
+    tmux select-pane -t "$home"
+  fi
+
+  size
+  # The home pane wakes to its place in the window, and one command still signals when the holder runs this
   tmux kill-pane -t "$holder" \; wait-for -S phone-home 2>/dev/null || tmux wait-for -S phone-home
 }
 
@@ -141,8 +250,8 @@ placeholder() {
   done
 }
 
-# Run by a hook: a client too big to be a phone goes back to the session it came from, this one has no tabs.
-# A phone that a sidebar row took to another session comes back, and the pane it went to comes with it
+# Run by a hook: a phone that a sidebar row took to another session comes back with the pane it went to,
+# and a client too big to be a phone goes back to the session it came from, this one has no tabs
 guard() {
   local w h name cw ch sess pane skip
 
@@ -155,7 +264,7 @@ guard() {
   tmux list-clients -F '#{client_name} #{client_session} #{client_width} #{client_height} #{pane_id} #{||:#{@agent_sidebar},#{@phone_placeholder}}' |
     while read -r name sess cw ch pane skip; do
       if [[ "$sess" != "$session" ]] && ((cw < ${w:-80} || ch < ${h:-25})); then
-        tmux switch-client -c "$name" -t "=$session:"
+        tmux switch-client -c "$name" -t "$(content_pane)"
         if [[ "$skip" != 1 ]]; then
           borrow "$pane" || true
         fi
@@ -171,21 +280,43 @@ guard() {
     done
 }
 
-# Run by hooks: the pane goes back when the phone detaches or the pane's program ends
+# Run by hooks: the pane goes back when the phone detaches or its program ends, and the window is
+# sized again, since the sidebar may have opened or closed
 tidy() {
   local pane
 
-  read -r pane _ <<<"$(tmux show -t "=$session:" -qv @phone-borrowed 2>/dev/null)"
-  if [[ -z "${pane:-}" ]]; then
+  if ! tmux has-session -t "=$session" 2>/dev/null; then
     return 0
   fi
 
-  if ! tmux has-session -t "$pane" 2>/dev/null || [[ "$(tmux display -p -t "=$session:" '#{session_attached}')" == 0 ]]; then
-    back
-  else
-    # A sidebar closed in the phone's window leaves it unzoomed, the pane fills the screen again
-    tmux if -F -t "$pane" '#{||:#{window_zoomed_flag},#{m:*1*,#{P:#{@agent_sidebar}}}}' '' "select-pane -t $pane ; resize-pane -Z -t $pane"
+  read -r pane _ <<<"$(borrowed)"
+  if [[ -n "${pane:-}" ]]; then
+    if ! tmux has-session -t "$pane" 2>/dev/null || [[ "$(tmux display -p -t "=$session:" '#{session_attached}')" == 0 ]]; then
+      back
+      return 0
+    fi
   fi
+
+  size
+}
+
+# A tap on the status line: back sends the pane home, anything else gives the focus to the other side
+tap() {
+  local side
+
+  if [[ "${1:-}" == back ]]; then
+    back
+    return 0
+  fi
+
+  side="$(sidebar_pane)"
+  if [[ -n "$side" && "$(tmux display -p -t "$side" '#{pane_active}')" != 1 ]]; then
+    tmux select-pane -t "$side"
+  else
+    tmux select-pane -t "$(content_pane)"
+  fi
+
+  pan
 }
 
 case "${1:-}" in
@@ -196,13 +327,20 @@ case "${1:-}" in
   back) back ;;
   tidy) tidy ;;
   guard) guard ;;
-  fit) fit "${2:-}" ;;
-  sync)
-    guard
-    fit
+  size) size ;;
+  focus) pan ;;
+  tap) tap "${2:-}" ;;
+  # The sidebar has just opened in the phone's window, so the window grows and the view goes to it
+  opened)
+    side="$(sidebar_pane)"
+    if [[ -n "$side" ]]; then
+      tmux select-pane -t "$side"
+    fi
+
+    size
     ;;
   *)
-    echo "usage: phone.sh sized|attach|back|tidy" >&2
+    echo "usage: phone.sh sized|attach|back|tap [back]|size|tidy|guard|focus|opened" >&2
     exit 2
     ;;
 esac
