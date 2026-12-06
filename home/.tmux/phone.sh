@@ -145,7 +145,8 @@ attach() {
   fi
 
   # A tap on a zone of the status line runs tap, see MouseDown1Status in tmux.conf
-  tmux set -t "=$session:" 'status-format[0]' ' #{?@phone-borrowed,#[range=user|back]‹ list#[norange]  ,}#[bold]#{=26:pane_title}#[nobold]#[align=right]#[range=user|side] ⇄ #{?@agent_sidebar,pane,sidebar} #[norange]'
+  # A title comes from whatever runs in the pane, and tmux reads #[...] in it as a style, a tap zone included
+  tmux set -t "=$session:" 'status-format[0]' ' #{?@phone-borrowed,#[range=user|back]‹ list#[norange]  ,}#[bold]#{=26:#{s/[#]//:pane_title}}#[nobold]#[align=right]#[range=user|side] ⇄ #{?@agent_sidebar,pane,sidebar} #[norange]'
   # No tab on the Mac, a wide client that goes there is sent back
   tmux set -t "=$session:" @tab 0
   # ignore-size keeps a Mac window at its size for the moment a sidebar row takes the phone to its session
